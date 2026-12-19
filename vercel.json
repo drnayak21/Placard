@@ -1,0 +1,33 @@
+{
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "app/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/index?route="
+    },
+    {
+      "source": "/venue",
+      "destination": "/api/index?route=venue"
+    },
+    {
+      "source": "/plan",
+      "destination": "/api/index?route=plan"
+    },
+    {
+      "source": "/service",
+      "destination": "/api/index?route=service"
+    },
+    {
+      "source": "/whatsapp/webhook",
+      "destination": "/api/index?route=whatsapp/webhook"
+    },
+    {
+      "source": "/assets/:name",
+      "destination": "/api/index?route=assets/:name"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  GoogleClientId:
+    Type: String
+    Default: ''
+  FirebaseProjectId:
+    Type: String
+    Default: ''
+  FirebaseWebApiKey:
+    Type: String
+    Default: ''
+  FirebaseAuthDomain:
+    Type: String
+    Default: ''
+  ProviderParameterName:
+    Type: String
+    Default: /placard/providers
+  EnableWhatsApp:
+    Type: String
+    AllowedValues: ['true','false']
+    Default: 'false'
+Conditions:
+  UseWhatsApp: !Equals [!Ref EnableWhatsApp, 'true']
+Resources:
+  PublicApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: $default
+  Weddings:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+  SeatingDesk:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: python3.12
+      Handler: handler.handler
+      CodeUri: app/
+      Timeout: 30
+      Environment:
+        Variables:
+          FIREBASE_PROJECT_ID: !Ref FirebaseProjectId
+          FIREBASE_WEB_API_KEY: !Ref FirebaseWebApiKey
+          FIREBASE_AUTH_DOMAIN: !Ref FirebaseAuthDomain
+          GOOGLE_CLIENT_ID: !Ref GoogleClientId
+          WA_CONFIG_PARAMETER: !If [UseWhatsApp, !Ref ProviderParameterName, ""]
+          PLACECARD_TABLE: !Ref Weddings
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref Weddings
+        - !If
+          - UseWhatsApp
+          - Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${ProviderParameterName}"
+          - !Ref AWS::NoValue
+      Events:
+        Branding:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: "/assets/{name}", Method: get}
+        WhatsAppWebhook:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: /whatsapp/webhook, Method: ANY}
+        EventService:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: /service, Method: post}
+        Desk:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: /, Method: get}
+        Venue:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: /venue, Method: get}
+        Propose:
+          Type: HttpApi
+          Properties: {ApiId: !Ref PublicApi, PayloadFormatVersion: "1.0", Path: /plan, Method: post}
+
+Outputs:
+  Website:
+    Value: !Sub "https://${PublicApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+  WhatsAppWebhook:
+    Value: !Sub "https://${PublicApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/whatsapp/webhook"
