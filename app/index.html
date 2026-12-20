@@ -650,6 +650,29 @@ function welcome(){
   google.className=start.className;google.style.cssText='min-height:64px;background:transparent;border:2px solid #b89554;color:inherit';google.lastElementChild.textContent='Sign in with Google';
   tap(start,()=>setupScreen());tap(google,()=>{panel('signin');$('phone-panel').open=false});
   doc.querySelector('footer p').textContent='Wedding reception seating by Placard';
+  const story=doc.createElement('section');story.className='pc-story';story.innerHTML=`<style>
+  .pc-story{position:relative;z-index:10;max-width:960px;width:100%;margin:48px auto;display:grid;gap:36px}
+  .pc-story article{padding:clamp(24px,5vw,54px);border:1px solid #b89554;border-radius:24px;background:#f8efe0;color:#292018;text-align:center}
+  .dark .pc-story article{background:#271e1a;color:#f7e9d4}
+  .pc-story h2{font:700 clamp(24px,4vw,40px) "Roboto Slab",Georgia,serif;margin:12px 0}
+  .pc-story p{font:500 16px/1.7 "Plus Jakarta Sans",sans-serif;max-width:580px;margin:12px auto}
+  .pc-story svg{width:min(100%,440px);margin:20px auto;color:#b89554}
+  .pc-story button{padding:14px 24px;border-radius:999px;background:#286653;color:white;font-weight:700;margin:12px}
+  .pc-story .pc-reveal{transition:opacity .7s,transform .7s}
+  .pc-story .pc-wait{opacity:0;transform:translateY(35px)}
+  .pc-orbit{transform-origin:120px 75px;animation:pc-spin 24s linear infinite}
+  .pc-pulse{animation:pc-pulse 2.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+  @keyframes pc-spin{to{transform:rotate(360deg)}}@keyframes pc-pulse{50%{transform:scale(1.12);opacity:.65}}
+  @media(prefers-reduced-motion:reduce){.pc-story *{animation:none!important;transition:none!important}.pc-story .pc-wait{opacity:1;transform:none}}
+  </style>
+  <article class="pc-reveal"><small>01 · PLAN YOUR CELEBRATION</small><h2>Every family deserves a place.</h2><svg viewBox="0 0 240 150" aria-hidden="true"><g class="pc-orbit" fill="none" stroke="currentColor"><circle cx="120" cy="75" r="58"/>${Array.from({length:12},(_,i)=>'<ellipse cx="120" cy="43" rx="14" ry="27" transform="rotate('+i*30+' 120 75)"/>').join('')}</g><circle cx="120" cy="75" r="24" fill="#286653"/><text x="120" y="80" text-anchor="middle" fill="white" font-size="13">LOVE</text></svg><p>Create a reception, arrange your tables and invite the people who matter most.</p></article>
+  <article class="pc-reveal"><small>02 · KEEP FAMILIES TOGETHER</small><h2>Watch a table come to life.</h2><svg viewBox="0 0 240 150" aria-label="Illustrative seating demo"><circle cx="120" cy="75" r="38" fill="#286653"/><text x="120" y="80" text-anchor="middle" fill="white">Table 4</text>${Array.from({length:8},(_,i)=>'<circle class="pc-seat" cx="'+(120+57*Math.cos(i*Math.PI/4))+'" cy="'+(75+57*Math.sin(i*Math.PI/4))+'" r="9" fill="none" stroke="currentColor" stroke-width="2"/>').join('')}</svg><button type="button" class="pc-demo">Seat a guest</button><p class="pc-count" aria-live="polite">0 of 8 seats filled · Interactive illustration</p></article>
+  <article class="pc-reveal"><small>03 · CELEBRATE WITH CARE</small><h2>Make room for everyone.</h2><svg viewBox="0 0 240 120" aria-hidden="true"><circle class="pc-pulse" cx="55" cy="60" r="28" fill="#286653"/><circle cx="185" cy="60" r="28" fill="#b89554"/><path d="M90 60H150m-12-10 12 10-12 10" fill="none" stroke="currentColor" stroke-width="3"/><text x="55" y="65" text-anchor="middle" fill="white">4</text><text x="185" y="65" text-anchor="middle" fill="#211915">6</text></svg><p>Respect accessibility needs and coordinate seating changes with consent, so everyone feels welcome.</p><button type="button" class="pc-create">Create your wedding event</button></article>`;
+  doc.querySelector('main').after(story);
+  let filled=0;story.querySelector('.pc-demo').onclick=()=>{filled=(filled+1)%9;story.querySelectorAll('.pc-seat').forEach((seat,i)=>seat.setAttribute('fill',i<filled?'#b89554':'none'));story.querySelector('.pc-count').textContent=filled+' of 8 seats filled · Interactive illustration'};
+  tap(story.querySelector('.pc-create'),()=>setupScreen());
+  const win=doc.defaultView;if(win.IntersectionObserver&&!win.matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.remove('pc-wait');observer.unobserve(entry.target)}},{threshold:.12});story.querySelectorAll('.pc-reveal').forEach(el=>{el.classList.add('pc-wait');observer.observe(el)})}
+
  });
 }
 function setupScreen(){
