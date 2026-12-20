@@ -1,36 +1,165 @@
-# Placecard — winter wedding seating
-Set the number of tables and seats per table on the reception setup screen, then start empty or paste a guest list. The separate 400-guest demo uses the original 42 ten-seat tables, leaving 20 seats for late arrivals. A booking is indivisible. Separate families with identical guest names have distinct booking IDs.
+# Placard
 
-## Run in WSL
-Run `python3 run.py` and open http://localhost:8000. Use a single browser origin: different ports and hosts produce different pass links. The first page creates an event. Bookmark the resulting private organiser URL. The local backend saves all events in ~/.placecard-wedding.sqlite3. Run `python3 -m unittest -v` for tests. A localhost link works only on the same computer. Publicly reachable guest links require hosting.
+**Hundreds of guests. One beautiful celebration. A place for everyone.**
 
-## Guest list
-Download the sample CSV from the start page. One row represents a booking. The columns are id, name, guests, wheel, warm, front, flex, apart. Separate member names and sit-apart booking IDs with |. wheel counts required wheelchair spaces. warm is a hard requirement for a draught-free table. front is a preference. flex permits the organiser to request a move, subject to later approval. Use true/false for these three flags.
+Intelligent wedding seating and consent-based family relocation for India's winter wedding season.
 
-## Seating rules
-The initial planner tries three deterministic packing orders, treating each party as one unit. It enforces capacity, warm-table needs, wheelchair spaces and symmetric sit-apart constraints. Front seating is best effort. Search failure does not prove there is no solution. The late planner checks empty seats first, then arrangements requiring one complete existing booking to move. It does not search multi-booking relocation chains. A limited search never authorises a partial family move.
+[Live application](https://1ih9gpk286.execute-api.ap-south-1.amazonaws.com/) · [Video demonstration](https://youtu.be/Ogfa-3I_Pd8)
 
-## Guest pass and notification
-Search for a name or booking ID, expand its table and give the booking holder ONLY their private pass link. Keep the organiser link private. Possession of a pass authorises decisions for that whole booking. A solo guest can keep their place indefinitely. Declining cancels the proposal and locks that booking until the holder opts back in. Accepting permits a move; the table changes only when the organiser confirms. The printout includes its stable private URL. Paper is a snapshot.
+**Team VANGUARD — WeMakeDevs Winter Hacks 2026**
 
-The pass checks for changes while visible and shows the confirmed move history on reopening. Email is optional: configure PLACECARD_SENDER and PLACECARD_PUBLIC_URL on the backend, verify sender and recipient email identities with Amazon SES in the same region, and allow ses:GetIdentityVerificationAttributes and ses:SendEmail on the execution role. Each guest opts in from their pass. Requests and completed moves trigger a best-effort email. The durable pass is authoritative; there is no background email retry queue.
+## The problem
 
-## AWS
-template.yaml defines API Gateway, a Python Lambda function and a DynamoDB table. Lambda reads/writes a versioned event snapshot with conditional writes, so a stale organiser cannot overwrite a newer guest response. Local Python uses SQLite. SAM local uses ephemeral /tmp storage; for a repeatable demo across requests use a warm container (`sam local start-api --warm-containers EAGER`). Check the generated console invocation in the video. For AWS deployment use the template under an authorised account and confirm its pricing and region first. Never put credentials in source. Optional SES permissions are separate from the default template. The Vercel adapter requires a persistent DynamoDB table, region and scoped AWS credentials. It cannot use ephemeral SQLite as shared storage.
+Wedding seating is not simply a reservation problem. Families arrive in different sizes, guests have accessibility and warmth requirements, and available seats may be fragmented across tables. Moving individual guests to make room can separate families and disrupt confirmed reservations.
 
-## Scope and demo
-Each wedding saves one generated table layout and supports one active proposal at a time. New weddings support 1–100 tables and 1–20 seats per table. Existing weddings without venue settings retain their original 42 × 10 layout. Google and phone sign-in require provider setup; private links are still supported. Use fictional data for a public hackathon demo. Event creation is unrestricted in the prototype; configure platform abuse controls before opening it to general traffic. No public deployment or email delivery is claimed.
+Placard treats each family as an indivisible booking and searches for feasible seating arrangements while respecting guest consent.
 
-Demo: generate the 400-person wedding, search a booking, show its warm/accessibility constraints, then propose a late arrival. Show a guest pass and the organiser side by side. Demonstrate that a protected booking cannot be displaced. Capture an actual AWS invocation and show the confirmed assignment on reopening the pass.
+## Core innovation: dynamic seating reallocation
+
+Consider a ten-seat table occupied by a family of three. A new family of eight requests that table.
+
+| Arrangement | Table A (10 seats) | Table B (10 seats) |
+| --- | --- | --- |
+| Before | Family of 3 | Empty |
+| Proposed | Family of 8 | Family of 3 |
+| After consent | 8 confirmed guests | 3 confirmed guests |
+
+The proposed move is only feasible if the destination satisfies the smaller family's requirements. The existing family must approve before the relocation is committed. If they decline, the planner can search for another feasible arrangement.
+
+### How the algorithm works
+
+1. Validate guest counts, accessibility requirements and seating constraints.
+2. Check the requested table (or suitable tables when no exact table is requested) for a direct placement.
+3. If direct placement fails, consider relocating one complete existing booking that has opted into move requests.
+4. Check that both the new booking and the relocated family fit their proposed tables.
+5. Record a pending proposal and notify the affected booking holder where notifications are configured.
+6. Commit the arrangement after consent, or search again following a refusal.
+
+Hard constraints include capacity, wheelchair spaces, required warmth and symmetric sit-apart rules. Front seating and preferred warmth influence placement. Initial seating uses three deterministic packing passes; late placement searches zero-move and single-booking relocation arrangements. It does not solve arbitrary multi-family relocation chains or guarantee a globally optimal solution.
+
+## User experience
+
+**Wedding organizers**
+
+- Create a wedding and configure its hall, tables and chairs.
+- Monitor occupancy and browse the guest directory.
+- Share a guest booking invitation.
+- Manage seating proposals and reception settings.
+
+**Guests**
+
+- Sign in using Google when configured.
+- Reserve seats for their entire family and specify accessibility preferences.
+- Choose a preferred table and whether to receive relocation requests.
+- Accept or decline proposed moves.
+- View and print a private guest pass.
+
+The interface includes light and dark themes, illustrated hall maps and an introductory landing page.
+
+## AWS architecture
+
+```mermaid
+flowchart TD
+    U[Organizer and guest browsers] --> A[Amazon API Gateway]
+    U --> G[Google Identity]
+    A --> L[AWS Lambda - Python]
+    L --> P[Constraint-based seating planner]
+    L --> D[(Amazon DynamoDB)]
+    L --> S[Amazon SES - optional configured sender]
+    S --> E[Guest email]
+    SAM[AWS SAM CLI] --> CF[AWS CloudFormation]
+    SAM --> B[Amazon S3 deployment artifacts]
+    CF --> A
+    CF --> L
+    CF --> D
+```
+
+| Service | Responsibility |
+| --- | --- |
+| AWS Lambda | Python application, authentication verification, seating decisions and reservation processing |
+| API Gateway | Public HTTPS application endpoints |
+| DynamoDB | Versioned wedding, account and reservation snapshots; conditional writes protect against stale updates |
+| Amazon SES | Best-effort transactional seating notifications when configured |
+| IAM | Scoped service permissions |
+| S3 | SAM deployment artifacts |
+| CloudFormation | Infrastructure provisioning and updates |
+
+AWS open-source tools used: AWS SAM CLI, AWS CLI and Boto3 (AWS SDK for Python). The application also uses Python, HTML, CSS, JavaScript, Google Identity, GitHub and WSL.
+
+## Repository guide
+
+| Path | Purpose |
+| --- | --- |
+| `app/wedding.py` | Seating constraints, initial packing and late-arrival planner |
+| `app/service.py` | Reservation workflow, event storage and consent handling |
+| `app/identity.py` | Google and optional phone identity verification |
+| `app/notice.py` | Optional SES email notifications |
+| `app/index.html` | Web interface |
+| `app/handler.py` | HTTP and Lambda request handling |
+| `template.yaml` | AWS SAM infrastructure definition |
+| `run.py` | Local development server |
+
+## Local development
+
+Use Python 3.12 (matching the Lambda runtime).
+
+```bash
+git clone https://github.com/drnayak21/Placard.git
+cd Placard
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r app/requirements.txt
+python run.py
+```
+
+Open http://localhost:8000. Local events are stored in SQLite, normally at `~/.placecard-wedding.sqlite3`. Keep the browser origin consistent when testing invitation links. Localhost links are not publicly reachable.
+
+For Google sign-in, configure a Google web OAuth client, authorize the local origin, and set `GOOGLE_CLIENT_ID` before starting the server. Never commit credentials or private guest data.
+
+### AWS deployment
+
+The checked-in SAM template defines the HTTP API, Lambda and DynamoDB resources. Authenticate to your own AWS account, review pricing and resource permissions, and run:
+
+```bash
+sam validate --lint
+sam build
+sam deploy --guided
+```
+
+Set the Google client ID when prompted and keep WhatsApp disabled for the demonstrated scope. Authorize the resulting HTTPS origin in the Google OAuth client configuration.
+
+**Deployment reproducibility note:** the hackathon deployment used additional local SAM configuration for SES. The checked-in template does not include those changes. To reproduce email delivery, add a sender and public website URL parameter mapped to `PLACECARD_SENDER` and `PLACECARD_PUBLIC_URL`, and grant the Lambda role the required `ses:SendEmail` and `ses:GetIdentityVerificationAttributes` permissions. Supply the website URL after the initial deployment to avoid a Lambda/API Gateway circular dependency. Verify sender and, while in the SES sandbox, recipient identities in the same region. Email delivery was tested during development; unrestricted production delivery was not verified.
+
+## Sample data and testing
+
+The sample generator in `app/wedding.py` produces 100 fictional family bookings totaling 400 guests for a 42-table, ten-seat-per-table venue. This is a synthetic scenario, not a claim of 400 live users. New venues support 1–100 tables and 1–20 seats per table.
+
+Guest-list CSV columns: `id,name,guests,wheel,warm,front,flex,apart`. Separate guest names and sit-apart booking IDs with a pipe character. Use true/false for Boolean flags. The availability of the CSV import control depends on the interface version.
+
+```bash
+env -u GOOGLE_CLIENT_ID python -m unittest discover -v
+```
+
+During development, 23 existing regression tests passed, covering capacity, accessibility, family grouping, booking flows, consent and guest permissions. This command runs the legacy suite without Google authentication configured; it does not establish complete authenticated production security or browser coverage.
+
+## Scope and limitations
+
+- One active relocation proposal per wedding; no multi-family relocation chains.
+- New authenticated weddings have owner checks; older weddings have not been migrated to the same ownership model.
+- Private organizer and guest links contain sensitive access tokens and should not be published.
+- Email is best effort, with the durable guest pass serving as the authoritative reservation record.
+- WhatsApp and phone authentication were not enabled for the submitted demonstration.
+- Independent guest-initiated table editing and full production security testing remain future work.
+
+## Development journey
+
+The project progressed through seating algorithm development, interface iterations, cloud configuration, authentication, booking tests and deployment troubleshooting. Git commit timestamps record when changes were committed, rather than every local experiment or configuration step.
+
+This README is a post-submission documentation update dated December 21, 2026. It describes the hackathon project and its known limitations; no application code is changed by this documentation update.
 
 ## Credits
-Team VANGUARD. Shaadi Seating Solver prompt from WeMakeDevs Winter Hacks. Minimal v3 interface supplied by the team. Coding assistance: OpenAI ChatGPT/Codex. AWS SAM CLI and boto3 (Apache-2.0), Powertools for AWS Lambda Python (MIT-0), Flask (BSD-3-Clause). Disclose any additional design tools and licensed assets used by the team.
 
-## Returning to the wedding
-Open an existing organiser link once in the updated app to remember it on this browser. At the same address, the home page then returns to that wedding. Use Organiser account to create a name and recovery code for access on another device using the same server. Keep the code private. Forget this browser clears the saved shortcut. Guest pass links open individual bookings. Local installations use separate databases.
+**Team VANGUARD** — Dhruv Ramesha Nayak, team leader and solo participant.
 
-## Android executable
-Run python3 build_mobile.py to produce placecard.pyz. With Termux and Python installed on Android, use termux-setup-storage and run python ~/storage/downloads/placecard.pyz. Leave Termux running and open http://127.0.0.1:8000 in the phone browser. Everything runs on the device. This version uses its own local guest list. To share live reservations between a phone and a laptop, open the same hosted server.
+Built for the Shaadi Seating Solver prompt at WeMakeDevs Winter Hacks. AI-assisted development using OpenAI ChatGPT/Codex supported implementation, debugging and interface iteration. AWS SAM CLI and Boto3 are open-source AWS tools.
 
-## Publish the existing commit history
-Clone the supplied bundle into a clean work folder, then remove its file-based origin. With GitHub CLI authenticated to your own account, run gh repo create drnayak21/Placecard --public --source=. --remote=origin --push. Each later feature can be committed and pushed normally. No credential or guest database belongs in the repository.
