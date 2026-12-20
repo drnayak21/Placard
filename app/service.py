@@ -131,6 +131,7 @@ def service(body):
         wedding=store.read(profile["wedding"])
         return {"id":wedding["id"],"key":wedding["admin"]}
     if action=="create":
+        owner=identity.verify(body.get("credential"))["sub"] if os.getenv("GOOGLE_CLIENT_ID") else None
         custom = "venue" in body
         config = venue_settings(body["venue"]) if custom else DEFAULT_VENUE.copy()
         parties = body.get("parties", [] if custom else sample())
@@ -145,6 +146,7 @@ def service(body):
             raise ValueError("Enter both wedding names.")
         event={"couple":names,"invite":token(),"id":token(),"admin":token(),"version":0,"parties":parties,"seats":seats,"venue":config,
                "passes":{p["id"]:token() for p in parties},"pending":None,"history":[]}
+        if owner: event["owner"]=owner
         store.save(event,0)
         return {"id":event["id"],"key":event["admin"]}
     event=store.read(body.get("id",""))
@@ -160,13 +162,23 @@ def service(body):
     if not isinstance(key,str) or not key.isascii():
         raise ValueError("Invalid private link.")
     admin=secrets.compare_digest(event["admin"],key)
+    if admin and event.get("owner"):
+        if identity.verify(body.get("credential"))["sub"]!=event["owner"]:
+            raise ValueError("Only the wedding owner may access organiser settings.")
     pending=event["pending"]
     couple=event.get("couple",{})
-    if action in ("booking_info","book"):
+    if action in ("booking_info","book","my_booking"):
         if not event.get("invite") or not secrets.compare_digest(key,event["invite"]):
             raise ValueError("Open the wedding booking link.")
+        if action=="my_booking":
+            subject=identity.verify(body.get("credential"))["sub"]
+            pid=event.get("booking_accounts",{}).get(subject)
+            return {"key":event["passes"].get(pid),"waiting":bool(pid and pending and pending["party"]["id"]==pid)}
         if action=="booking_info":
             return {"couple":couple,"tables":map_data(event)}
+        subject=identity.verify(body.get("credential"))["sub"] if os.getenv("GOOGLE_CLIENT_ID") else None
+        if subject and subject in event.get("booking_accounts",{}):
+            raise ValueError("You already have a reservation. Open your saved guest pass.")
         receipt=body.get("receipt")
         if not isinstance(receipt,str) or len(receipt)!=36 or not receipt.isascii():
             raise ValueError("A booking receipt is required.")
@@ -181,6 +193,7 @@ def service(body):
         if any(booking_signature(p)==booking_signature(q) for q in event["parties"]):
             raise ValueError("This family already has a booking. Open your saved pass.")
         receipts[receipt]=p["id"]
+        if subject: event.setdefault("booking_accounts",{})[subject]=p["id"]
         event["pending"]={"id":token(),"party":p,"target":target,"moves":moves,"accepted":False,
                           "target_id":body.get("target_id"),"front_only":body.get("front_only") is True,"allow_alternative":True}
         if moves:
