@@ -332,12 +332,13 @@ function alertUser(text){$('message').hidden=false;$('message').textContent=text
 async function safe(fn){try{await fn()}catch(e){alertUser(e.message)}}
 async function api(action,extra={}){
  if(location.protocol==='file:')throw Error('Open http://127.0.0.1:8000 after running python run.py, not the HTML file.');
- let r;try{r=await fetch('/service',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id:params.get('id'),key:params.get('key'),...extra})});}catch{throw Error('Cannot reach the Placard server. Check that it is running and retry.')}
+ let r;try{r=await fetch('/service',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,id:params.get('id'),key:params.get('key'),credential:googleCredential||undefined,...extra})});}catch{throw Error('Cannot reach the Placard server. Check that it is running and retry.')}
  let data;try{data=await r.json()}catch{throw Error('The server returned an invalid response (HTTP '+r.status+'). Check deployment logs.')} if(!r.ok)throw Error(data.error||'Request failed');return data;
 }
 function link(key,role){const u=new URL(location.href);u.hash=new URLSearchParams({id:params.get('id'),key,role});return u.href}
 function guestLink(parent,id){const a=elt('a','Open private booking pass');a.href=link(floor.passes[id],'guest');a.target='_blank';a.rel='noopener';parent.append(a)}
 async function create(options={}){
+ if(!googleCredential){panel('signin');throw Error('Sign in with Google before creating your wedding.')}
  if(create.inProgress)return;
  create.inProgress=true;
  const buttons=['create-venue','use-roster'].map($);
@@ -519,9 +520,11 @@ function renderPass(data){
  }
  button(h,'Print my pass',()=>{const sheet=$('print-sheet');const card=elt('article','');card.className='invitation';sheet.replaceChildren(card);
  card.append(elt('div','❦'),elt('p','WINTER WEDDING RECEPTION'),elt('h1',data.party.replace(/’s booking$/,'')),elt('p',data.couple?.bride?'We warmly invite '+data.party+' to the wedding reception of '+data.couple.bride+' and '+data.couple.groom+'.':'We would love to celebrate with you. A place at our table is waiting for each of you.'),elt('h2','Table '+data.table),elt('h3',data.guests.join('  ·  ')),elt('div','❦'));
- const foot=elt('footer','Your private invitation and current table');const url=elt('a',location.href);url.href=location.href;foot.append(url);card.append(foot);window.print()});
+ const foot=elt('footer','Your private invitation and current table');const url=elt('a',location.href);url.href=location.href;foot.append(url);card.append(foot);window.print();if(role()==='guest')thankYou(data)});
 }
-async function refresh(){if(!params.get('id'))return;if(['book','receipt'].includes(role()))return publicRefresh();const guest=params.get('role')==='guest';$('setup').hidden=true;$('new-venue').hidden=guest;$('floor').hidden=guest;$('pass').hidden=!guest;$('arrival').hidden=guest;
+let bookingFinished=false;
+function thankYou(data){bookingFinished=true;closePanel();const doc=frame.contentDocument;const main=doc.querySelector('main')||doc.body;main.replaceChildren();const card=doc.createElement('article');card.style.cssText='max-width:540px;margin:60px auto;padding:36px;text-align:center;border:1px solid #b89554;border-radius:24px;line-height:1.8';for(const [tag,value] of [['h1','Thank you for being part of our celebration.'],['p','Your table has been reserved for this auspicious occasion. We look forward to welcoming you and your loved ones.'],['h2',weddingName(data.couple)],['p','Reservation confirmed · Table '+data.table],['small','To review or request changes to your seating, reopen the original wedding invitation and sign in using the same account.']]){const el=doc.createElement(tag);el.textContent=value;el.style.margin='18px 0';card.append(el)}main.append(card);}
+async function refresh(){if(bookingFinished||!params.get('id'))return;if(['book','receipt'].includes(role()))return publicRefresh();const guest=params.get('role')==='guest';$('setup').hidden=true;$('new-venue').hidden=guest;$('floor').hidden=guest;$('pass').hidden=!guest;$('arrival').hidden=guest;
  if(guest){document.querySelector('.hero').hidden=true;document.querySelector('.main-grid').classList.add('pass-layout');const d=await api('pass');try{if(!localStorage.getItem(deviceKey))remember()}catch{}if(JSON.stringify(d)!==lastGuest){renderPass(d);guestScreen(d,true);$('notify-choice').hidden=false;lastGuest=JSON.stringify(d)}}
  else{const d=await api('view');remember();if(!floor||d.version!==floor.version){floor=d;picker();$('filters').hidden=false;
  $('lookup').hidden=false;renderFloor();renderPending();dashboard(true)}}}
@@ -530,7 +533,7 @@ function theme(dark){document.documentElement.classList.toggle('dark',dark);$('t
 let savedTheme;try{savedTheme=localStorage.getItem('pc-theme')}catch{}
 theme(savedTheme?savedTheme==='dark':matchMedia('(prefers-color-scheme:dark)').matches);
 $('theme').onclick=()=>{const dark=!document.documentElement.classList.contains('dark');theme(dark);try{localStorage.setItem('pc-theme',dark?'dark':'light')}catch{}};
-let googleCredential='',authMethod='google',phoneConfirmation,phoneVerifier,phoneAuth;
+let googleCredential=sessionStorage.getItem('placard-google')||'',authMethod='google',phoneConfirmation,phoneVerifier,phoneAuth;
 function accountScreen(show){
  document.body.classList.toggle('auth-open',show);$('signin').hidden=!show;
 }
@@ -560,14 +563,15 @@ async function setupPhone(config){
 }
 async function googleAccount(credential,method=authMethod){
  const profile=await api(method,{credential,notify:role()==='guest'&&$('notify-login').checked});signedName=profile.name;signedPicture=profile.picture||'';paintAccount(frame.contentDocument.getElementById('user-account-pill'));
- googleCredential=credential;authMethod=method;$('phone-panel').hidden=true;$('open-desk').hidden=false;$('open-desk').textContent='Continue to reception';
+ googleCredential=credential;authMethod=method;if(method==='google')sessionStorage.setItem('placard-google',credential);$('phone-panel').hidden=true;$('open-desk').hidden=false;$('open-desk').textContent='Continue to reception';
  $('google-status').replaceChildren();if(signedPicture){const img=document.createElement('img');img.src=signedPicture;img.alt='';img.referrerPolicy='no-referrer';img.className='profile-avatar';$('google-status').append(img)}$('google-status').append(document.createTextNode('Signed in as '+(profile.email||profile.phone||profile.name)));
  $('google-button').hidden=true;const links=$('google-links');links.replaceChildren();
  for(const membership of profile.links){
   const b=elt('button',membership.label);b.onclick=()=>{location.hash=new URLSearchParams(membership);location.reload()};links.append(b)
  }
  if(!profile.links.length)links.append(elt('p','Create a wedding below or sign in from your guest invitation to save it here.'));
- button(links,'Sign out of Placard',()=>{window.google?.accounts?.id?.disableAutoSelect();localStorage.removeItem(deviceKey);location.replace(location.pathname)});
+ if(role()==='book'){await beginBooking();return}
+ button(links,'Sign out of Placard',()=>{window.google?.accounts?.id?.disableAutoSelect();localStorage.removeItem(deviceKey);sessionStorage.removeItem('placard-google');location.replace(location.pathname)});
 }
 async function enableGoogle(){
  const config=await api('providers');await setupPhone(config.phone);
@@ -746,6 +750,13 @@ function guestScreen(data,force=false){
   actionButton(doc,heading.parentElement,keep,'Sign in for email or WhatsApp updates',()=>panel('signin'));
  },force);
 }
+async function beginBooking(){
+ if(!googleCredential){panel('signin');return}
+ const saved=await api('my_booking');
+ if(saved.key){params.set('key',saved.key);params.set('role','guest');history.replaceState(null,'',location.pathname+'#'+params);closePanel();lastGuest='';return refresh()}
+ if(saved.waiting)throw Error('Your reservation is awaiting a seating decision. Check your original booking receipt.');
+ panel('arrival');
+}
 function publicScreen(){
  route(1,({doc,all,tap})=>{
   const [start,second,third]=all('main a');second.hidden=true;third.hidden=true;
@@ -753,7 +764,7 @@ function publicScreen(){
   doc.querySelector('h1').textContent=weddingName(inviteData?.couple);
   const desc=all('main p').at(-1);
   if(desc)desc.textContent=waiting?'Your booking is awaiting a seating decision. Keep this private link to check the result.':'You’re invited. Reserve one table booking for your whole family.';
-  start.lastElementChild.textContent=waiting?'Check booking status':'Book for my family';tap(start,()=>waiting?refresh():panel('arrival'));
+  start.lastElementChild.textContent=waiting?'Check booking status':'Book for my family';tap(start,()=>waiting?refresh():beginBooking());
   doc.querySelector('footer p').textContent='Wedding reception';
  },true);
 }
@@ -768,11 +779,11 @@ async function publicRefresh(){
   $('apart-search').closest('fieldset').hidden=true;$('arrival').hidden=false;publicScreen();
  }
 }
-addEventListener('resize',()=>{if(role()==='admin'&&floor&&screen!==8)dashboard();if(role()==='guest'&&lastPass)guestScreen(lastPass)});
+addEventListener('resize',()=>{if(role()==='admin'&&floor&&screen!==8)dashboard();if(role()==='guest'&&lastPass&&!bookingFinished)guestScreen(lastPass)});
 
 document.body.append($('message'));
-$('open-desk').onclick=()=>{closePanel();if(!params.get('id'))setupScreen()};
+$('open-desk').onclick=()=>safe(async()=>{closePanel();if(role()==='book')await beginBooking();else if(!params.get('id'))setupScreen();else await refresh()});
 $('signin').hidden=false;
 if(!params.get('id')){if(newVenuePath)setupScreen();else welcome()}
-safe(enableGoogle);safe(refresh);setInterval(()=>{if(document.hidden||busy||!params.get('id'))return;busy=true;safe(refresh).finally(()=>busy=false)},5000);
+safe(async()=>{await enableGoogle();if(googleCredential){try{await googleAccount(googleCredential,'google')}catch{googleCredential='';sessionStorage.removeItem('placard-google');$('google-button').hidden=false}}await refresh()});setInterval(()=>{if(document.hidden||busy||!params.get('id'))return;busy=true;safe(refresh).finally(()=>busy=false)},5000);
 </script></body></html>
