@@ -523,7 +523,7 @@ function renderPass(data){
  const foot=elt('footer','Your private invitation and current table');const url=elt('a',location.href);url.href=location.href;foot.append(url);card.append(foot);window.print();if(role()==='guest')thankYou(data)});
 }
 let bookingFinished=false;
-function thankYou(data){bookingFinished=true;closePanel();const doc=frame.contentDocument;const main=doc.querySelector('main')||doc.body;main.replaceChildren();const card=doc.createElement('article');card.style.cssText='max-width:540px;margin:60px auto;padding:36px;text-align:center;border:1px solid #b89554;border-radius:24px;line-height:1.8';for(const [tag,value] of [['h1','Thank you for being part of our celebration.'],['p','Your table has been reserved for this auspicious occasion. We look forward to welcoming you and your loved ones.'],['h2',weddingName(data.couple)],['p','Reservation confirmed · Table '+data.table],['small','To review or request changes to your seating, reopen the original wedding invitation and sign in using the same account.']]){const el=doc.createElement(tag);el.textContent=value;el.style.margin='18px 0';card.append(el)}main.append(card);}
+function thankYou(data){bookingFinished=true;closePanel();const doc=frame.contentDocument;const main=doc.querySelector('main')||doc.body;main.replaceChildren();const card=doc.createElement('article');card.style.cssText='max-width:540px;margin:60px auto;padding:36px;text-align:center;border:1px solid #b89554;border-radius:24px;line-height:1.8;background:#271e1a;color:#f7e9d4';for(const [tag,value] of [['h1','Thank you for being part of our celebration.'],['p','Your table has been reserved for this auspicious occasion. We look forward to welcoming you and your loved ones.'],['h2',weddingName(data.couple)],['p','Reservation confirmed · Table '+data.table],['small','To review or request changes to your seating, reopen the original wedding invitation and sign in using the same account.']]){const el=doc.createElement(tag);el.textContent=value;el.style.margin='18px 0';card.append(el)}main.append(card);}
 async function refresh(){if(bookingFinished||!params.get('id'))return;if(['book','receipt'].includes(role()))return publicRefresh();const guest=params.get('role')==='guest';$('setup').hidden=true;$('new-venue').hidden=guest;$('floor').hidden=guest;$('pass').hidden=!guest;$('arrival').hidden=guest;
  if(guest){document.querySelector('.hero').hidden=true;document.querySelector('.main-grid').classList.add('pass-layout');const d=await api('pass');try{if(!localStorage.getItem(deviceKey))remember()}catch{}if(JSON.stringify(d)!==lastGuest){renderPass(d);guestScreen(d,true);$('notify-choice').hidden=false;lastGuest=JSON.stringify(d)}}
  else{const d=await api('view');remember();if(!floor||d.version!==floor.version){floor=d;picker();$('filters').hidden=false;
@@ -627,7 +627,7 @@ function route(index, wire, force=false){
  syncTheme();tap(find('theme-toggle-btn'),()=>{$('theme').click();syncTheme()});
  let account=find('user-account-pill');
  if(!account){account=doc.createElement('button');account.id='user-account-pill';account.type='button';find('theme-toggle-btn').after(account)}
- paintAccount(account);tap(account,()=>panel('signin'));
+ const themeButton=find('theme-toggle-btn');if(themeButton&&account.parentElement===themeButton.parentElement){const controls=doc.createElement('div');controls.style.cssText='display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-left:auto';themeButton.before(controls);controls.append(themeButton,account)}paintAccount(account);tap(account,()=>panel('signin'));
  for(const a of all('a[href]'))tap(a,()=>panel('signin'));
  wire({doc,find,all,tap});
 }
@@ -639,13 +639,17 @@ const weddingName=c=>c?.bride&&c?.groom?c.bride+' & '+c.groom:'Winter wedding';
 function welcome(){
  route(1,({doc,all,tap})=>{
   const [google,phone,start]=all('main a');
-  tap(google,()=>{panel('signin');$('phone-panel').open=false});
-  if(phone){phone.hidden=true;phone.style.display='none'}
-  start.lastElementChild.textContent='Set up a wedding';
-  tap(start,()=>setupScreen());
-  doc.querySelector('footer p').textContent='Wedding reception seating';
- doc.querySelector('main article p').textContent='Keep families together and guide every arrival with warmth.';
- const node=doc.querySelector('main article');node.style.maxWidth='480px';node.style.width='100%';node.style.marginInline='auto';node.style.boxSizing='border-box';
+  const node=doc.querySelector('main article');
+  const fonts=doc.createElement('link');fonts.rel='stylesheet';fonts.href='https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';doc.head.append(fonts);
+  const style=doc.createElement('style');style.textContent='body,main article,main article p,main article a,footer p{font-family:"Plus Jakarta Sans",sans-serif!important}header div:first-child>span,main h1{font-family:"Roboto Slab",Georgia,serif!important}main h1{font-size:clamp(32px,4vw,56px)!important;line-height:1.2!important}main article{gap:26px!important;padding:clamp(24px,4vw,56px)!important}main article p{font-size:clamp(15px,1.5vw,19px)!important;line-height:1.7!important}';doc.head.append(style);
+  node.querySelector(':scope > svg')?.remove();
+  node.style.maxWidth='960px';node.style.width='100%';node.style.marginInline='auto';node.style.boxSizing='border-box';
+  node.querySelector('p').textContent='Your family. Your celebration. Every seat thoughtfully arranged. Create your wedding reception, plan your hall, keep families together and make every guest feel welcome.';
+  const actions=google.parentElement;phone.remove();start.parentElement.remove();actions.prepend(start);
+  start.className=google.className;start.style.minHeight='76px';start.firstElementChild.textContent='event';start.lastElementChild.textContent='Create your wedding event';
+  google.className=start.className;google.style.cssText='min-height:64px;background:transparent;border:2px solid #b89554;color:inherit';google.lastElementChild.textContent='Sign in with Google';
+  tap(start,()=>setupScreen());tap(google,()=>{panel('signin');$('phone-panel').open=false});
+  doc.querySelector('footer p').textContent='Wedding reception seating by Placard';
  });
 }
 function setupScreen(){
