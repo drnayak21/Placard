@@ -159,7 +159,8 @@ This README is a post-submission documentation update dated December 21, 2026. I
 
 ## Credits
 
-**Team VANGUARD** — Dhruv Ramesha Nayak, team leader and solo participant.
+**Team VANGUARD — Dhruv Ramesha Nayak | Project Lead & Developer**
 
-Built for the Shaadi Seating Solver prompt at WeMakeDevs Winter Hacks. AI-assisted development using OpenAI ChatGPT/Codex supported implementation, debugging and interface iteration. AWS SAM CLI and Boto3 are open-source AWS tools.
+Built for the Shaadi Seating Solver challenge at WeMakeDevs Winter Hacks 2026.
 
+Developed using AWS open-source technologies, with AI-assisted development supporting implementation, debugging and iterative refinement.
