@@ -49,6 +49,9 @@ def sign_in(store, body):
             raise ValueError("Open a valid private pass first.")
         if secrets.compare_digest(event["admin"],key):
             role="admin"; label="Organiser · "+event["id"][:6]
+        elif secrets.compare_digest(event.get("invite",""),key):
+            store.save(profile,profile["version"])
+            return {k:profile[k] for k in ("name","email","phone","links","picture")}
         else:
             pid=next((pid for pid,k in event["passes"].items() if secrets.compare_digest(k,key)),None)
             if pid is None:
