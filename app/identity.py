@@ -40,6 +40,7 @@ def sign_in(store, body):
     account_key=("phone:" if phone else "google:")+hashlib.sha256(claims["sub"].encode()).hexdigest()
     profile=store.optional(account_key) or {"id":account_key,"version":0,"links":[]}
     profile.update(name=claims.get("name") or claims.get("email") or claims["phone_number"],email=claims.get("email",""),phone=claims.get("phone_number",""))
+    profile["picture"]=claims.get("picture","")
     if body.get("id"):
         import secrets
         event=store.read(body["id"])
@@ -65,4 +66,4 @@ def sign_in(store, body):
         if not any(x["id"]==link["id"] and x["key"]==key for x in profile["links"]):
             profile["links"].append(link)
     store.save(profile,profile["version"])
-    return {k:profile[k] for k in ("name","email","phone","links")}
+    return {k:profile[k] for k in ("name","email","phone","links","picture")}
