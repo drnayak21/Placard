@@ -583,7 +583,7 @@ async function enableGoogle(){
 }
 const deviceKey='placecard-return-v1';
 const newVenuePath=new URLSearchParams(location.search).has('new');
-if(!params.has('id')&&!newVenuePath){try{const saved=localStorage.getItem(deviceKey);if(saved){params=new URLSearchParams(saved);history.replaceState(null,'','#'+params)}}catch{}}
+// The root URL always opens the public homepage; saved weddings are accessed via Account.
 function remember(){try{localStorage.setItem(deviceKey,params.toString())}catch{}}
 accountScreen((!params.get('id')&&!newVenuePath)||new URLSearchParams(location.search).has('login'));
 const frame = $('design-screen'), dialog = $('workflow');
@@ -640,6 +640,7 @@ function welcome(){
  route(1,({doc,all,tap})=>{
   const [google,phone,start]=all('main a');
   const node=doc.querySelector('main article');
+  doc.documentElement.style.overflowY='auto';doc.body.style.overflowY='auto';doc.body.style.height='auto';
   const fonts=doc.createElement('link');fonts.rel='stylesheet';fonts.href='https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@500;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap';doc.head.append(fonts);
   const style=doc.createElement('style');style.textContent='body,main article,main article p,main article a,footer p{font-family:"Plus Jakarta Sans",sans-serif!important}header div:first-child>span,main h1{font-family:"Roboto Slab",Georgia,serif!important}main h1{font-size:clamp(32px,4vw,56px)!important;line-height:1.2!important}main article{gap:26px!important;padding:clamp(24px,4vw,56px)!important}main article p{font-size:clamp(15px,1.5vw,19px)!important;line-height:1.7!important}';doc.head.append(style);
   node.querySelector(':scope > svg')?.remove();
@@ -668,7 +669,7 @@ function welcome(){
   <article class="pc-reveal"><small>01 · PLAN YOUR CELEBRATION</small><h2>Every family deserves a place.</h2><svg viewBox="0 0 240 150" aria-hidden="true"><g class="pc-orbit" fill="none" stroke="currentColor"><circle cx="120" cy="75" r="58"/>${Array.from({length:12},(_,i)=>'<ellipse cx="120" cy="43" rx="14" ry="27" transform="rotate('+i*30+' 120 75)"/>').join('')}</g><circle cx="120" cy="75" r="24" fill="#286653"/><text x="120" y="80" text-anchor="middle" fill="white" font-size="13">LOVE</text></svg><p>Create a reception, arrange your tables and invite the people who matter most.</p></article>
   <article class="pc-reveal"><small>02 · KEEP FAMILIES TOGETHER</small><h2>Watch a table come to life.</h2><svg viewBox="0 0 240 150" aria-label="Illustrative seating demo"><circle cx="120" cy="75" r="38" fill="#286653"/><text x="120" y="80" text-anchor="middle" fill="white">Table 4</text>${Array.from({length:8},(_,i)=>'<circle class="pc-seat" cx="'+(120+57*Math.cos(i*Math.PI/4))+'" cy="'+(75+57*Math.sin(i*Math.PI/4))+'" r="9" fill="none" stroke="currentColor" stroke-width="2"/>').join('')}</svg><button type="button" class="pc-demo">Seat a guest</button><p class="pc-count" aria-live="polite">0 of 8 seats filled · Interactive illustration</p></article>
   <article class="pc-reveal"><small>03 · CELEBRATE WITH CARE</small><h2>Make room for everyone.</h2><svg viewBox="0 0 240 120" aria-hidden="true"><circle class="pc-pulse" cx="55" cy="60" r="28" fill="#286653"/><circle cx="185" cy="60" r="28" fill="#b89554"/><path d="M90 60H150m-12-10 12 10-12 10" fill="none" stroke="currentColor" stroke-width="3"/><text x="55" y="65" text-anchor="middle" fill="white">4</text><text x="185" y="65" text-anchor="middle" fill="#211915">6</text></svg><p>Respect accessibility needs and coordinate seating changes with consent, so everyone feels welcome.</p><button type="button" class="pc-create">Create your wedding event</button></article>`;
-  doc.querySelector('main').after(story);
+  doc.querySelector('main').after(story);story.scrollMarginTop='24px';const scrollHint=doc.createElement('button');scrollHint.type='button';scrollHint.textContent='Discover how Placard works ↓';scrollHint.style.cssText='color:inherit;padding:12px;font-weight:600;cursor:pointer';scrollHint.onclick=()=>story.scrollIntoView({behavior:doc.defaultView.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});node.append(scrollHint);
   let filled=0;story.querySelector('.pc-demo').onclick=()=>{filled=(filled+1)%9;story.querySelectorAll('.pc-seat').forEach((seat,i)=>seat.setAttribute('fill',i<filled?'#b89554':'none'));story.querySelector('.pc-count').textContent=filled+' of 8 seats filled · Interactive illustration'};
   tap(story.querySelector('.pc-create'),()=>setupScreen());
   const win=doc.defaultView;if(win.IntersectionObserver&&!win.matchMedia('(prefers-reduced-motion: reduce)').matches){const observer=new win.IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.remove('pc-wait');observer.unobserve(entry.target)}},{threshold:.12});story.querySelectorAll('.pc-reveal').forEach(el=>{el.classList.add('pc-wait');observer.observe(el)})}
