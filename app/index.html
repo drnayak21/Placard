@@ -159,6 +159,16 @@ h1{font:600 clamp(43px,5vw,70px)/.98 var(--serif);letter-spacing:-.025em;margin:
  .print-table{break-inside:avoid;margin-bottom:5mm}
  .print-small{font-size:9pt;color:#555}
 }
+#workflow #signin{font-family:var(--sans);line-height:1.65}
+#workflow #signin > p,#workflow #signin > div,#workflow #signin > label{margin-block:14px}
+#workflow #signin h1{margin-bottom:18px}
+#workflow #google-status{display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
+.profile-avatar{width:44px;height:44px;border-radius:50%;object-fit:cover}
+#workflow label:has(input[type=checkbox]){display:flex;align-items:center;gap:12px;padding:12px;margin:8px 0;border:1px solid #a58c65;border-radius:12px;cursor:pointer;transition:background .15s,border-color .15s}
+#workflow label:has(input[type=checkbox]:checked){background:#286653;color:#fff;border-color:#70d6a6}
+#workflow input[type=checkbox]{appearance:auto;accent-color:#286653;width:20px!important;height:20px;flex:none;cursor:pointer}
+#workflow input[type=checkbox]:focus-visible{outline:2px solid #d8bd82;outline-offset:3px}
+#workflow select{font:inherit;max-width:100%;padding:8px;border-radius:8px}
 </style>
 
 <style id="minimal-redesign">
@@ -530,7 +540,7 @@ async function setupPhone(config){
  const available=!!(config?.projectId&&config?.apiKey);
  $('phone-start').hidden=!available;
  $('phone-status').textContent=available?'We will text a verification code to this number.':'Phone sign-in needs Firebase configuration from the organiser.';
- if(!available)return;
+ if(!available){$('phone-panel').hidden=true;return;}
  $('phone-start').onsubmit=e=>{e.preventDefault();safe(async()=>{
   const num=$('mobile').value.trim();if(!/^\+[1-9]\d{6,14}$/.test(num))throw Error('Include the country code, for example +91 followed by the mobile number.');
   const btn=e.target.querySelector('button');btn.disabled=true;
@@ -549,15 +559,15 @@ async function setupPhone(config){
  })};
 }
 async function googleAccount(credential,method=authMethod){
- const profile=await api(method,{credential,notify:role()==='guest'&&$('notify-login').checked});signedName=profile.name;
+ const profile=await api(method,{credential,notify:role()==='guest'&&$('notify-login').checked});signedName=profile.name;signedPicture=profile.picture||'';paintAccount(frame.contentDocument.getElementById('user-account-pill'));
  googleCredential=credential;authMethod=method;$('phone-panel').hidden=true;$('open-desk').hidden=false;$('open-desk').textContent='Continue to reception';
- $('google-status').textContent='Signed in as '+(profile.email||profile.phone||profile.name);
+ $('google-status').replaceChildren();if(signedPicture){const img=document.createElement('img');img.src=signedPicture;img.alt='';img.referrerPolicy='no-referrer';img.className='profile-avatar';$('google-status').append(img)}$('google-status').append(document.createTextNode('Signed in as '+(profile.email||profile.phone||profile.name)));
  $('google-button').hidden=true;const links=$('google-links');links.replaceChildren();
  for(const membership of profile.links){
   const b=elt('button',membership.label);b.onclick=()=>{location.hash=new URLSearchParams(membership);location.reload()};links.append(b)
  }
  if(!profile.links.length)links.append(elt('p','Create a wedding below or sign in from your guest invitation to save it here.'));
- button(links,'Sign out of Placecard',()=>{window.google?.accounts?.id?.disableAutoSelect();localStorage.removeItem(deviceKey);location.replace(location.pathname)});
+ button(links,'Sign out of Placard',()=>{window.google?.accounts?.id?.disableAutoSelect();localStorage.removeItem(deviceKey);location.replace(location.pathname)});
 }
 async function enableGoogle(){
  const config=await api('providers');await setupPhone(config.phone);
@@ -574,7 +584,7 @@ function remember(){try{localStorage.setItem(deviceKey,params.toString())}catch{
 accountScreen((!params.get('id')&&!newVenuePath)||new URLSearchParams(location.search).has('login'));
 const frame = $('design-screen'), dialog = $('workflow');
 const layouts = JSON.parse($('layouts').textContent);
-let screen = '', activePanel, anchor, lastPass, inviteData, signedName = '';
+let screen = '', activePanel, anchor, lastPass, inviteData, signedName = '', signedPicture = '';
 let selectedFilter = 'all', selectedTable = 0;
 const role = () => params.get('role');
 function closePanel(){
@@ -586,10 +596,16 @@ function panel(id){
  closePanel();
  activePanel=$(id);anchor=document.createComment(id);
  activePanel.replaceWith(anchor);dialog.append(activePanel,$('message'));
- activePanel.hidden=false;dialog.showModal();
+ activePanel.hidden=false;$('message').hidden=true;dialog.showModal();
 }
 $('close-panel').onclick=closePanel;
 dialog.oncancel=e=>{e.preventDefault();closePanel()};
+function paintAccount(account){
+ if(!account)return;
+ account.replaceChildren();account.style.cssText='display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:9px 15px;border:1px solid #b89554;border-radius:999px;font:600 13px system-ui;white-space:nowrap;min-height:40px';
+ if(signedPicture){const img=account.ownerDocument.createElement('img');img.src=signedPicture;img.alt='';img.referrerPolicy='no-referrer';img.style.cssText='width:24px;height:24px;border-radius:50%;object-fit:cover';account.append(img)}
+ account.append(account.ownerDocument.createTextNode(signedName||'Account'));account.title='Account';account.setAttribute('aria-label','Account');
+}
 function route(index, wire, force=false){
  if(screen===index&&!force)return;
  screen=index;const doc=frame.contentDocument;
@@ -605,8 +621,9 @@ function route(index, wire, force=false){
   find('theme-toggle-btn').setAttribute('aria-checked',String(dark));
  }
  syncTheme();tap(find('theme-toggle-btn'),()=>{$('theme').click();syncTheme()});
- const account=find('user-account-pill');
- if(account){account.textContent=signedName||'Account';account.title='Account';account.setAttribute('aria-label','Account');tap(account,()=>panel('signin'))}
+ let account=find('user-account-pill');
+ if(!account){account=doc.createElement('button');account.id='user-account-pill';account.type='button';find('theme-toggle-btn').after(account)}
+ paintAccount(account);tap(account,()=>panel('signin'));
  for(const a of all('a[href]'))tap(a,()=>panel('signin'));
  wire({doc,find,all,tap});
 }
@@ -619,7 +636,7 @@ function welcome(){
  route(1,({doc,all,tap})=>{
   const [google,phone,start]=all('main a');
   tap(google,()=>{panel('signin');$('phone-panel').open=false});
-  tap(phone,()=>{panel('signin');$('phone-panel').open=true});
+  if(phone){phone.hidden=true;phone.style.display='none'}
   start.lastElementChild.textContent='Set up a wedding';
   tap(start,()=>setupScreen());
   doc.querySelector('footer p').textContent='Wedding reception seating';
@@ -674,7 +691,7 @@ function dashboard(force=false){
   actionButton(doc,tools,model,'Guest directory',()=>panel('floor'));
   const share=doc.createElement('a');share.className=model.className;share.textContent='Guest booking link';share.href=link(floor.invite,'book');share.target='_blank';share.rel='noopener';tools.append(share);
   actionButton(doc,tools,model,'Copy booking link',async()=>{try{await navigator.clipboard.writeText(share.href);share.textContent='Booking link copied'}catch{prompt('Copy this guest booking link',share.href)}});
-  const samples=all('[data-table]'),grid=samples[0].parentElement;grid.replaceChildren();
+  const samples=all('[data-table]'),grid=samples[0].parentElement;grid.replaceChildren();const count=floor.tables.length;const max=innerWidth<620?3:innerWidth<1000?4:8;const candidates=Array.from({length:Math.max(1,max-3)},(_,i)=>i+4).filter(c=>c<=max&&count%c===0);const columns=Math.min(count,max,candidates.length?candidates.reduce((a,b)=>Math.abs(b-Math.sqrt(count*1.5))<Math.abs(a-Math.sqrt(count*1.5))?b:a):Math.max(4,Math.ceil(Math.sqrt(count*1.5))));grid.style.cssText+=';display:flex;flex-wrap:wrap;justify-content:center;gap:22px;max-width:'+ (columns*132)+'px;margin:24px auto;';
   const info=find('table-guests-panel'),list=find('table-guests-list');
   const staticPass=info.querySelector('a');if(staticPass)staticPass.remove();
   function select(t){
@@ -692,7 +709,7 @@ function dashboard(force=false){
   }
   for(const t of floor.tables){
    const sample=samples.find(b=>b.dataset.table===(t.used===t.capacity?'1':'18'))||samples[0];
-   const b=sample.cloneNode(true);b.dataset.table=t.id;b.lastElementChild.textContent=t.id;
+   const b=sample.cloneNode(true);b.dataset.table=t.id;b.lastElementChild.textContent=t.id;b.style.flex='0 0 auto';
    b.dataset.tags=[t.warm?'warm':'',t.front?'front':'',t.wheel?'wheelchair':''].filter(Boolean).join(' ');
    b.title='Table '+t.id+' · '+t.used+'/'+t.capacity+' seated · '+b.dataset.tags;b.setAttribute('aria-label',b.title);tap(b,()=>select(t));grid.append(b);
   }
@@ -709,7 +726,7 @@ function guestScreen(data,force=false){
   const heading=all('h1').find(n=>n.textContent.includes('Kapoor'));heading.textContent=data.party;
   const subtitle=all('p').find(n=>n.textContent.includes('Guests'));subtitle.textContent=data.guests.join(' · ')+' | '+weddingName(data.couple);
   find('move-question').textContent=to?'Would your whole family move from Table '+current+' to Table '+to+'?':'May we ask your family to move tables together?';
-  find('move-question').previousElementSibling.textContent=to?'Seating update request':'Your move preference · '+(data.flex?'On':'Off');
+  const preference=find('move-question').previousElementSibling;preference.textContent=to?'Seating update request':'Your move preference · ';preference.style.fontSize='16px';if(!to){const state=doc.createElement('strong');state.textContent=data.flex?'ON':'OFF';state.style.cssText='color:'+(data.flex?'#70d6a6':'#ef8d98')+';font-size:18px';preference.append(state)}
   for(const [id,num] of [['map-table-4',current],['map-table-37',to]]){
    const b=find(id);b.hidden=!num;b.lastElementChild.textContent=num||'';b.setAttribute('aria-label','Table '+num);
    tap(b,()=>{find('table-guests-panel').hidden=false;find('table-guests-title').textContent='Table '+num;const t=data.tables.find(t=>t.id===num);find('table-guests-list').textContent=t.used+' of '+t.capacity+' seats filled'});
